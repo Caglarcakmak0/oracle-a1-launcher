@@ -1,0 +1,51 @@
+name: launch
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: launch
+  cancel-in-progress: false
+permissions:
+  contents: read
+  issues: write
+  actions: write
+jobs:
+  launch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OCI CLI
+        run: pip install --quiet oci-cli
+      - name: Write OCI config
+        env:
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY: ${{ secrets.OCI_TENANCY }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+        run: |
+          mkdir -p ~/.oci
+          printf '%s\n' "$OCI_KEY" > ~/.oci/key.pem
+          chmod 600 ~/.oci/key.pem
+          printf '[DEFAULT]\nuser=%s\nfingerprint=%s\ntenancy=%s\nregion=%s\nkey_file=~/.oci/key.pem\n' \
+            "$OCI_USER" "$OCI_FINGERPRINT" "$OCI_TENANCY" "$OCI_REGION" > ~/.oci/config
+          chmod 600 ~/.oci/config
+      - name: Try to launch
+        id: try
+        env:
+          OCI_TENANCY: ${{ secrets.OCI_TENANCY }}
+          OCI_SUBNET: ${{ secrets.OCI_SUBNET }}
+          OCI_IMAGE: ${{ secrets.OCI_IMAGE }}
+          OCI_AD_PREFIX: ${{ secrets.OCI_AD_PREFIX }}
+          SSH_PUBKEY: ${{ secrets.SSH_PUBKEY }}
+        run: bash launch.sh
+      - name: Notify and stop schedule
+        if: steps.try.outputs.RESULT == 'launched' || steps.try.outputs.RESULT == 'exists'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create -R "$GITHUB_REPOSITORY" --title "Sunucu açıldı" \
+            --body "Oracle A1 sunucusu hazır. Claude'a 'sunucu açıldı' yaz, kurulumu yapsın. @Caglarcakmak0" || true
+          gh workflow disable launch.yml -R "$GITHUB_REPOSITORY"
