@@ -29,7 +29,7 @@ while (( SECONDS < DEADLINE )); do
     if ! echo "$out" | grep -qiE 'capacity|TooManyRequests|InternalError|timed out|Timeout|ConnectionError|Max retries'; then
       echo "Unexpected error:"; echo "$out" | tail -20; exit 1
     fi
-    sleep 5
+    sleep 10
   done
   sleep 20
 done
