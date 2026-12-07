@@ -13,7 +13,7 @@ permissions:
 jobs:
   launch:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Install OCI CLI
@@ -40,6 +40,7 @@ jobs:
           OCI_IMAGE: ${{ secrets.OCI_IMAGE }}
           OCI_AD_PREFIX: ${{ secrets.OCI_AD_PREFIX }}
           SSH_PUBKEY: ${{ secrets.SSH_PUBKEY }}
+          RUN_SECONDS: '1500'
         run: bash launch.sh
       - name: Notify and stop schedule
         if: steps.try.outputs.RESULT == 'launched' || steps.try.outputs.RESULT == 'exists'
@@ -49,3 +50,9 @@ jobs:
           gh issue create -R "$GITHUB_REPOSITORY" --title "Sunucu açıldı" \
             --body "Oracle A1 sunucusu hazır. Claude'a 'sunucu açıldı' yaz, kurulumu yapsın. @Caglarcakmak0" || true
           gh workflow disable launch.yml -R "$GITHUB_REPOSITORY"
+      - name: Chain next run
+        # Scheduled cron fires only a few times a day on busy runners, so each run starts the next one.
+        if: success() && steps.try.outputs.RESULT == 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run launch.yml -R "$GITHUB_REPOSITORY" --ref main
